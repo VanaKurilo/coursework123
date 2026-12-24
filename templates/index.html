@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}SportMed — Защищённая ИС «Центр спортивной медицины»{% endblock %}
+
+{% block content %}
+<section class="hero mb-4">
+    <div class="hero-tag">ИС спортивной медицины &bull; 152-ФЗ &bull; 323-ФЗ &bull; 2026</div>
+    <h1>SportMed — Центр спортивной медицины</h1>
+    <p>
+        Защищённая информационная система сопровождения спортсменов: шифрование медицинских карт
+        и сообщений алгоритмом <strong>Fernet AES-128-CBC</strong>, контроль целостности телеметрии
+        через <strong>HMAC-SHA256</strong>, строгая изоляция профилей и неизменяемый журнал аудита
+        <strong>AuditLog (SHA-256)</strong>.
+    </p>
+    <div class="flex flex-wrap gap-2 mt-3">
+        <a href="{{ url_for('programs') }}" class="btn btn-primary btn-lg">Каталог программ</a>
+        {% if current_user.is_authenticated %}
+        <a href="{{ url_for('athletes') }}" class="btn btn-outline-light btn-lg">Профили спортсменов</a>
+        <a href="{{ url_for('telemetry') }}" class="btn btn-outline-light btn-lg">Телеметрия</a>
+        <a href="{{ url_for('loads') }}" class="btn btn-outline-light btn-lg">Графики нагрузок</a>
+        {% else %}
+        <a href="{{ url_for('login') }}" class="btn btn-outline-light btn-lg">Войти в систему</a>
+        <a href="{{ url_for('register') }}" class="btn btn-outline-light btn-lg">Регистрация</a>
+        {% endif %}
+    </div>
+</section>
+
+<section class="kpi-grid mb-4">
+    <div class="kpi-card">
+        <div class="kpi-label">Программы УМО</div>
+        <div class="kpi-value">{{ programs_count }}</div>
+        <div class="kpi-sub">Дисциплины и уровни нагрузки</div>
+    </div>
+    <div class="kpi-card accent">
+        <div class="kpi-label">Профили спортсменов</div>
+        <div class="kpi-value">{{ athletes_count }}</div>
+        <div class="kpi-sub">Зашифрованы Fernet (обезличены)</div>
+    </div>
+    <div class="kpi-card success">
+        <div class="kpi-label">Записи телеметрии</div>
+        <div class="kpi-value">{{ telemetry_count }}</div>
+        <div class="kpi-sub">Подписаны HMAC-SHA256</div>
+    </div>
+    <div class="kpi-card warning">
+        <div class="kpi-label">Планы нагрузок</div>
+        <div class="kpi-value">{{ loads_count }}</div>
+        <div class="kpi-sub">Учёт session-RPE за 2026 год</div>
+    </div>
+</section>
+
+<section class="grid-aside">
+    <div class="card">
+        <div class="card-header">
+            <h2>Программы медобследования</h2>
+            <a href="{{ url_for('programs') }}" class="btn btn-outline btn-sm">Все программы</a>
+        </div>
+        <div class="card-body">
+            {% if recent_programs %}
+            <div class="grid-2">
+                {% for p in recent_programs %}
+                <article class="card card-program">
+                    <div class="card-body">
+                        <div class="flex flex-wrap justify-between items-center gap-1 mb-1">
+                            <span class="badge badge-teal">{{ p.sport_discipline }}</span>
+                            {% if p.intensity_level in ('Пиковая', 'Высокая') %}
+                            <span class="badge badge-amber">{{ p.intensity_level }}</span>
+                            {% else %}
+                            <span class="badge badge-sky">{{ p.intensity_level }}</span>
+                            {% endif %}
+                        </div>
+                        <h3>{{ p.name }}</h3>
+                        <p class="text-small text-muted mb-1">{{ p.description or 'Комплексное медицинское сопровождение и функциональная диагностика.' }}</p>
+                        <div class="text-xs text-muted">
+                            <strong>График:</strong> {{ p.checkup_schedule }} &bull;
+                            <strong>Лимит:</strong> {{ p.max_athletes }} чел.
+                        </div>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">Программы пока не добавлены.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2>Механизмы ИБ SportMed</h2>
+            <span class="badge badge-green">Активны</span>
+        </div>
+        <div class="card-body flex-col gap-2">
+            <div class="feature-item">
+                <strong>Fernet AES-128-CBC + HMAC</strong>
+                <span class="text-small text-muted">Прозрачное шифрование телефонов, медкарт, аллергий, заметок телеметрии и сообщений чата.</span>
+            </div>
+            <div class="feature-item">
+                <strong>Целостность телеметрии (HMAC-SHA256)</strong>
+                <span class="text-small text-muted">Обнаружение любой прямой подмены ЧСС, SpO₂, VO₂max или индекса восстановления в PostgreSQL.</span>
+            </div>
+            <div class="feature-item">
+                <strong>Изоляция профилей (анти-IDOR)</strong>
+                <span class="text-small text-muted">Спортсмен видит только свою карту; врач — только закреплённых спортсменов. Нарушения — HTTP 403.</span>
+            </div>
+            <div class="feature-item">
+                <strong>Антибрутфорс, XSS, CSRF, SQLi</strong>
+                <span class="text-small text-muted">Блокировка 5/5 на 5 мин (HTTP 429), очистка <code>bleach</code>, токены Flask-WTF, строгий CSP и ORM.</span>
+            </div>
+            <div class="feature-item">
+                <strong>AuditLog с цепочкой SHA-256</strong>
+                <span class="text-small text-muted">Неизменяемый журнал событий <code>prev_hash &rarr; curr_hash</code> и серверные сессии (5 / 15 мин).</span>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

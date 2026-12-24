@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}SportMed — Центр спортивной медицины{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <header class="sm-navbar">
+        <div class="container sm-nav-inner">
+            <a class="sm-brand" href="{{ url_for('index') }}">
+                <span class="sm-brand-mark" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 12h4l3-7 4 14 3-7h4"/>
+                    </svg>
+                </span>
+                <span>SportMed</span>
+            </a>
+
+            <button type="button" class="sm-nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="nav-menu">
+                Меню
+            </button>
+
+            <nav class="sm-nav-menu" id="nav-menu" aria-label="Основная навигация">
+                <ul class="sm-nav-links">
+                    <li>
+                        <a class="sm-nav-link {% if request.endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}">Главная</a>
+                    </li>
+                    <li>
+                        <a class="sm-nav-link {% if request.endpoint == 'programs' %}active{% endif %}" href="{{ url_for('programs') }}">Программы</a>
+                    </li>
+                    {% if current_user.is_authenticated %}
+                    <li>
+                        <a class="sm-nav-link {% if request.endpoint in ('athletes', 'athlete_detail') %}active{% endif %}" href="{{ url_for('athletes') }}">Спортсмены</a>
+                    </li>
+                    <li>
+                        <a class="sm-nav-link {% if request.endpoint == 'telemetry' %}active{% endif %}" href="{{ url_for('telemetry') }}">Телеметрия</a>
+                    </li>
+                    <li>
+                        <a class="sm-nav-link {% if request.endpoint == 'loads' %}active{% endif %}" href="{{ url_for('loads') }}">Нагрузки</a>
+                    </li>
+                    <li>
+                        <a class="sm-nav-link {% if request.endpoint == 'chat' %}active{% endif %}" href="{{ url_for('chat') }}">Чат</a>
+                    </li>
+                    <li>
+                        <a class="sm-nav-link {% if request.endpoint == 'profile' %}active{% endif %}" href="{{ url_for('profile') }}">Профиль</a>
+                    </li>
+                    {% if current_user.role in ('admin', 'owner') %}
+                    <li>
+                        <a class="sm-nav-link admin-link {% if request.endpoint == 'admin_panel' %}active{% endif %}" href="{{ url_for('admin_panel') }}">Админ</a>
+                    </li>
+                    {% endif %}
+                    {% endif %}
+                </ul>
+
+                <div class="sm-nav-actions">
+                    {% if current_user.is_authenticated %}
+                        {% if current_session %}
+                        <span class="session-pill" id="session-badge" title="Сессия истекает через: {{ current_session.remaining_seconds }} сек.">
+                            Сессия: <span id="session-timer" data-seconds="{{ current_session.remaining_seconds }}">{{ current_session.remaining_seconds }}</span>
+                        </span>
+                        {% endif %}
+                        <a class="sm-nav-link" href="{{ url_for('profile') }}" title="Перейти в профиль">
+                            <span>{{ current_user.username }}</span>
+                            <span class="badge badge-role-{{ current_user.role }}">{{ current_user.role_label }}</span>
+                        </a>
+                        <form method="POST" action="{{ url_for('logout') }}" class="inline-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-outline-light btn-sm">Выйти</button>
+                        </form>
+                    {% else %}
+                        <a class="sm-nav-link {% if request.endpoint == 'login' %}active{% endif %}" href="{{ url_for('login') }}">Войти</a>
+                        <a class="btn btn-primary btn-sm" href="{{ url_for('register') }}">Регистрация</a>
+                    {% endif %}
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <div class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="alerts-stack" role="status" aria-live="polite">
+                {% for category, message in messages %}
+                {% set alert_cls = 'info' %}
+                {% if category in ('success', 'danger', 'warning', 'info', 'error') %}
+                    {% set alert_cls = 'danger' if category == 'error' else category %}
+                {% endif %}
+                <div class="alert alert-{{ alert_cls }}">
+                    <span>{{ message }}</span>
+                    <button type="button" class="alert-close" aria-label="Закрыть">&times;</button>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+        {% endwith %}
+    </div>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="sm-footer">
+        <div class="container flex flex-wrap justify-between items-center gap-2">
+            <span>&copy; 2026 SportMed. Курсовая работа по ТиМП.</span>
+            <span>Fernet AES-128-CBC &bull; HMAC-SHA256 &bull; PBKDF2-HMAC-SHA256 &bull; AuditLog SHA-256 &bull; 152-ФЗ</span>
+        </div>
+    </footer>
+
+    <script>
+    (function () {
+        var toggle = document.getElementById("nav-toggle");
+        var menu = document.getElementById("nav-menu");
+        if (toggle && menu) {
+            toggle.addEventListener("click", function () {
+                var open = menu.classList.toggle("open");
+                toggle.setAttribute("aria-expanded", open ? "true" : "false");
+            });
+        }
+
+        var closes = document.querySelectorAll(".alert-close");
+        for (var i = 0; i < closes.length; i++) {
+            closes[i].addEventListener("click", function () {
+                var box = this.closest(".alert");
+                if (box) box.remove();
+            });
+        }
+
+        var timerEl = document.getElementById("session-timer");
+        var badgeEl = document.getElementById("session-badge");
+        if (timerEl) {
+            var remaining = parseInt(timerEl.getAttribute("data-seconds") || timerEl.textContent, 10);
+            function renderTick() {
+                if (isNaN(remaining) || remaining <= 0) {
+                    timerEl.textContent = "0:00 (истекла)";
+                    if (badgeEl) badgeEl.classList.add("expired");
+                    return;
+                }
+                var m = Math.floor(remaining / 60);
+                var s = remaining % 60;
+                timerEl.textContent = m + ":" + (s < 10 ? "0" : "") + s;
+                if (remaining <= 60 && badgeEl) {
+                    badgeEl.classList.add("expired");
+                }
+                remaining -= 1;
+                window.setTimeout(renderTick, 1000);
+            }
+            renderTick();
+        }
+    })();
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

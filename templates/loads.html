@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}Планы нагрузок и графики | SportMed{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Планы тренировочных нагрузок</h1>
+        <p>Анализ физиологической динамики (inline SVG-графики без внешних CDN) и учёт нагрузок session-RPE</p>
+    </div>
+    {% if selected_profile %}
+    <div class="flex flex-wrap gap-2">
+        <a href="{{ url_for('athlete_detail', athlete_id=selected_profile.id) }}" class="btn btn-outline btn-sm">Карточка {{ selected_profile.anonymized_code }}</a>
+        <a href="{{ url_for('chat', athlete_id=selected_profile.id) }}" class="btn btn-primary btn-sm">Открыть чат</a>
+    </div>
+    {% endif %}
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('loads') }}" class="flex flex-wrap items-center gap-2">
+            <label for="loads-athlete" class="form-label mb-0">Выберите спортсмена:</label>
+            <select id="loads-athlete" name="athlete_id" class="form-select" style="max-width: 360px;">
+                {% for p in profiles %}
+                <option value="{{ p.id }}" {% if selected_profile and selected_profile.id == p.id %}selected{% endif %}>
+                    {{ p.anonymized_code }} — {{ p.user.full_name if p.user else p.public_label }} ({{ p.program.sport_discipline if p.program else '' }})
+                </option>
+                {% else %}
+                <option value="">Нет доступных спортсменов</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">Показать</button>
+        </form>
+    </div>
+</div>
+
+{% if selected_profile %}
+<div class="grid-2 mb-3">
+    {# График 1: Динамика ЧСС и индекса восстановления #}
+    <div class="card">
+        <div class="card-header">
+            <h2>Динамика ЧСС и восстановления</h2>
+            <span class="badge badge-teal">{{ chart_points|length }} точек</span>
+        </div>
+        <div class="card-body">
+            {% if chart_points %}
+            {% set ns = namespace(min_hr=chart_points[0].hr, max_hr=chart_points[0].hr, hr_pts='', rec_pts='') %}
+            {% for pt in chart_points %}
+                {% if pt.hr < ns.min_hr %}{% set ns.min_hr = pt.hr %}{% endif %}
+                {% if pt.hr > ns.max_hr %}{% set ns.max_hr = pt.hr %}{% endif %}
+            {% endfor %}
+            {% set hr_lo = ((ns.min_hr - 10) // 10) * 10 %}
+            {% set hr_hi = (((ns.max_hr + 15) // 10) * 10) %}
+            {% if hr_hi <= hr_lo %}{% set hr_hi = hr_lo + 40 %}{% endif %}
+            {% set hr_range = hr_hi - hr_lo %}
+            {% set n = chart_points|length %}
+            {% set x0 = 48 %}
+            {% set y0 = 22 %}
+            {% set w = 584 %}
+            {% set h = 186 %}
+            {% set step_x = (w / (n - 1)) if n > 1 else 0 %}
+            {% set label_step = 1 if n <= 10 else (2 if n <= 18 else 3) %}
+
+            <div class="chart-wrap">
+                <svg class="svg-chart" viewBox="0 0 680 250" role="img" aria-label="График динамики ЧСС и индекса восстановления">
+                    <rect x="{{ x0 }}" y="{{ y0 }}" width="{{ w }}" height="{{ h }}" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+                    {% for i in range(5) %}
+                    {% set gy = y0 + (h * i / 4) %}
+                    {% set hr_tick = (hr_hi - hr_range * i / 4)|round|int %}
+                    {% set rec_tick = (100 - 25 * i)|int %}
+                    <line x1="{{ x0 }}" y1="{{ '%.1f'|format(gy) }}" x2="{{ x0 + w }}" y2="{{ '%.1f'|format(gy) }}" stroke="#e2e8f0" stroke-dasharray="4,4"/>
+                    <text x="{{ x0 - 8 }}" y="{{ '%.1f'|format(gy + 4) }}" text-anchor="end" font-size="11" fill="#0f766e">{{ hr_tick }}</text>
+                    <text x="{{ x0 + w + 8 }}" y="{{ '%.1f'|format(gy + 4) }}" text-anchor="start" font-size="11" fill="#0284c7">{{ rec_tick }}</text>
+                    {% endfor %}
+
+                    <line x1="{{ x0 }}" y1="{{ y0 }}" x2="{{ x0 }}" y2="{{ y0 + h }}" stroke="#94a3b8" stroke-width="1.2"/>
+                    <line x1="{{ x0 + w }}" y1="{{ y0 }}" x2="{{ x0 + w }}" y2="{{ y0 + h }}" stroke="#94a3b8" stroke-width="1.2"/>
+                    <line x1="{{ x0 }}" y1="{{ y0 + h }}" x2="{{ x0 + w }}" y2="{{ y0 + h }}" stroke="#94a3b8" stroke-width="1.2"/>
+
+                    {% for pt in chart_points %}
+                        {% set px = (x0 + (loop.index0 * step_x)) if n > 1 else (x0 + w / 2) %}
+                        {% set py_hr = y0 + ((hr_hi - pt.hr) / hr_range) * h %}
+                        {% set py_rec = y0 + ((100 - pt.recovery) / 100) * h %}
+                        {% set ns.hr_pts = ns.hr_pts + (' ' if not loop.first else '') + ('%.1f'|format(px)) + ',' + ('%.1f'|format(py_hr)) %}
+                        {% set ns.rec_pts = ns.rec_pts + (' ' if not loop.first else '') + ('%.1f'|format(px)) + ',' + ('%.1f'|format(py_rec)) %}
+                    {% endfor %}
+
+                    <polyline fill="none" stroke="#0f766e" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="{{ ns.hr_pts }}"/>
+                    <polyline fill="none" stroke="#0284c7" stroke-width="2.3" stroke-dasharray="6,4" stroke-linejoin="round" stroke-linecap="round" points="{{ ns.rec_pts }}"/>
+
+                    {% for pt in chart_points %}
+                        {% set px = (x0 + (loop.index0 * step_x)) if n > 1 else (x0 + w / 2) %}
+                        {% set py_hr = y0 + ((hr_hi - pt.hr) / hr_range) * h %}
+                        {% set py_rec = y0 + ((100 - pt.recovery) / 100) * h %}
+                        <circle cx="{{ '%.1f'|format(px) }}" cy="{{ '%.1f'|format(py_hr) }}" r="4" fill="#0f766e" stroke="#ffffff" stroke-width="1.5">
+                            <title>{{ pt.label }} — ЧСС: {{ pt.hr }} уд/мин</title>
+                        </circle>
+                        <circle cx="{{ '%.1f'|format(px) }}" cy="{{ '%.1f'|format(py_rec) }}" r="3.6" fill="#0284c7" stroke="#ffffff" stroke-width="1.5">
+                            <title>{{ pt.label }} — Восстановление: {{ pt.recovery }}/100</title>
+                        </circle>
+                        {% if (loop.index0 % label_step == 0) or loop.last %}
+                        <text x="{{ '%.1f'|format(px) }}" y="{{ y0 + h + 18 }}" text-anchor="middle" font-size="10.5" fill="#475569">{{ pt.label }}</text>
+                        {% endif %}
+                    {% endfor %}
+
+                    <text x="14" y="13" font-size="10.5" fill="#0f766e" font-weight="600">ЧСС (уд/мин)</text>
+                    <text x="668" y="13" text-anchor="end" font-size="10.5" fill="#0284c7" font-weight="600">Восст. (%)</text>
+                </svg>
+            </div>
+            <div class="chart-legend">
+                <span><i class="legend-dot" style="background:#0f766e;"></i>ЧСС, уд/мин (левая ось)</span>
+                <span><i class="legend-dot" style="background:#0284c7;"></i>Индекс восстановления, 0–100 (правая ось)</span>
+            </div>
+            {% else %}
+            <div class="empty-state">Нет записей телеметрии для построения графика.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    {# График 2: Столбчатая диаграмма тренировочной нагрузки (load_units) #}
+    <div class="card">
+        <div class="card-header">
+            <h2>Тренировочная нагрузка (load_units)</h2>
+            <span class="badge badge-sky">{{ load_bars|length }} занятий</span>
+        </div>
+        <div class="card-body">
+            {% if load_bars %}
+            {% set bns = namespace(max_u=100) %}
+            {% for b in load_bars %}
+                {% if b.units > bns.max_u %}{% set bns.max_u = b.units %}{% endif %}
+            {% endfor %}
+            {% set u_max = (((bns.max_u + 99) // 100) * 100) %}
+            {% set bn = load_bars|length %}
+            {% set bx0 = 54 %}
+            {% set by0 = 22 %}
+            {% set bw = 604 %}
+            {% set bh = 186 %}
+            {% set slot = bw / bn %}
+            {% set bar_w = slot * 0.62 %}
+            {% if bar_w > 38 %}{% set bar_w = 38 %}{% endif %}
+
+            <div class="chart-wrap">
+                <svg class="svg-chart" viewBox="0 0 680 250" role="img" aria-label="Столбчатая диаграмма тренировочной нагрузки load_units">
+                    <rect x="{{ bx0 }}" y="{{ by0 }}" width="{{ bw }}" height="{{ bh }}" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+                    {% for i in range(5) %}
+                    {% set gy = by0 + (bh * i / 4) %}
+                    {% set tick = (u_max - u_max * i / 4)|round|int %}
+                    <line x1="{{ bx0 }}" y1="{{ '%.1f'|format(gy) }}" x2="{{ bx0 + bw }}" y2="{{ '%.1f'|format(gy) }}" stroke="#e2e8f0" stroke-dasharray="4,4"/>
+                    <text x="{{ bx0 - 8 }}" y="{{ '%.1f'|format(gy + 4) }}" text-anchor="end" font-size="11" fill="#475569">{{ tick }}</text>
+                    {% endfor %}
+
+                    <line x1="{{ bx0 }}" y1="{{ by0 }}" x2="{{ bx0 }}" y2="{{ by0 + bh }}" stroke="#94a3b8" stroke-width="1.2"/>
+                    <line x1="{{ bx0 }}" y1="{{ by0 + bh }}" x2="{{ bx0 + bw }}" y2="{{ by0 + bh }}" stroke="#94a3b8" stroke-width="1.2"/>
+
+                    {% for b in load_bars %}
+                        {% set col_h = (b.units / u_max) * bh %}
+                        {% set cx = bx0 + slot * loop.index0 + (slot - bar_w) / 2 %}
+                        {% set cy = by0 + bh - col_h %}
+                        {% set fill_col = '#dc2626' if b.rpe >= 8 else ('#0284c7' if b.rpe >= 6 else '#0f766e') %}
+                        <rect x="{{ '%.1f'|format(cx) }}" y="{{ '%.1f'|format(cy) }}" width="{{ '%.1f'|format(bar_w) }}" height="{{ '%.1f'|format(col_h) }}" rx="3" fill="{{ fill_col }}">
+                            <title>{{ b.label }} — {{ b.type }}: {{ b.units }} ед. (RPE {{ b.rpe }}/10)</title>
+                        </rect>
+                        {% if bn <= 14 %}
+                        <text x="{{ '%.1f'|format(cx + bar_w / 2) }}" y="{{ '%.1f'|format(cy - 5) }}" text-anchor="middle" font-size="9.5" fill="#0f172a" font-weight="600">{{ b.units }}</text>
+                        {% endif %}
+                        <text x="{{ '%.1f'|format(cx + bar_w / 2) }}" y="{{ by0 + bh + 18 }}" text-anchor="middle" font-size="10" fill="#475569">{{ b.label }}</text>
+                    {% endfor %}
+
+                    <text x="12" y="13" font-size="10.5" fill="#475569" font-weight="600">load_units (мин &times; RPE)</text>
+                </svg>
+            </div>
+            <div class="chart-legend">
+                <span><i class="legend-dot" style="background:#0f766e;"></i>Низкая/средняя (RPE 1–5)</span>
+                <span><i class="legend-dot" style="background:#0284c7;"></i>Интенсивная (RPE 6–7)</span>
+                <span><i class="legend-dot" style="background:#dc2626;"></i>Максимальная (RPE 8–10)</span>
+            </div>
+            {% else %}
+            <div class="empty-state">Нет планов нагрузок для построения диаграммы.</div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <h2>Таблица планов нагрузок ({{ loads|length }})</h2>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Тип</th>
+                    <th>Длительность</th>
+                    <th>Зона ЧСС</th>
+                    <th>RPE</th>
+                    <th>load_units</th>
+                    <th>Статус</th>
+                    <th>Комментарий врача / тренера</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in loads %}
+                <tr>
+                    <td class="mono text-xs">{{ l.session_date.strftime('%d.%m.%Y %H:%M') }}</td>
+                    <td class="fw-semibold">{{ l.load_type }}</td>
+                    <td>{{ l.duration_min }} мин</td>
+                    <td><span class="badge badge-slate">{{ l.target_hr_zone }}</span></td>
+                    <td>{{ l.rpe_score }}/10</td>
+                    <td class="fw-bold">{{ l.load_units }}</td>
+                    <td>
+                        {% if l.status == 'completed' %}
+                        <span class="badge badge-green">{{ l.status_label }}</span>
+                        {% elif l.status == 'adjusted' %}
+                        <span class="badge badge-amber">{{ l.status_label }}</span>
+                        {% elif l.status == 'cancelled' %}
+                        <span class="badge badge-red">{{ l.status_label }}</span>
+                        {% else %}
+                        <span class="badge badge-sky">{{ l.status_label }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-small text-muted">{{ l.coach_comment or '—' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="empty-state">Планы нагрузок пока не добавлены.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if can_add %}
+<div class="card">
+    <div class="card-header">
+        <h2>Добавить план тренировочной нагрузки</h2>
+        <span class="badge badge-sky">session-RPE</span>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('loads', athlete_id=selected_profile.id) }}" novalidate>
+            {{ form.hidden_tag() }}
+            <div class="form-row-3">
+                <div class="form-group">
+                    {{ form.athlete_id.label(class="form-label") }}
+                    {{ form.athlete_id(class="form-select" + (" is-invalid" if form.athlete_id.errors else "")) }}
+                    {% for error in form.athlete_id.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.session_date.label(class="form-label") }}
+                    {{ form.session_date(class="form-control" + (" is-invalid" if form.session_date.errors else "")) }}
+                    {% for error in form.session_date.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.load_type.label(class="form-label") }}
+                    {{ form.load_type(class="form-select") }}
+                    {% for error in form.load_type.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="form-row-3">
+                <div class="form-group">
+                    {{ form.duration_min.label(class="form-label") }}
+                    {{ form.duration_min(class="form-control" + (" is-invalid" if form.duration_min.errors else ""), placeholder="60") }}
+                    {% for error in form.duration_min.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.target_hr_zone.label(class="form-label") }}
+                    {{ form.target_hr_zone(class="form-select") }}
+                    {% for error in form.target_hr_zone.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.rpe_score.label(class="form-label") }}
+                    {{ form.rpe_score(class="form-control" + (" is-invalid" if form.rpe_score.errors else ""), placeholder="7") }}
+                    {% for error in form.rpe_score.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="form-row-2">
+                <div class="form-group">
+                    {{ form.status.label(class="form-label") }}
+                    {{ form.status(class="form-select") }}
+                    {% for error in form.status.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.coach_comment.label(class="form-label") }}
+                    {{ form.coach_comment(class="form-control" + (" is-invalid" if form.coach_comment.errors else ""), placeholder="Методические указания по тренировке") }}
+                    {% for error in form.coach_comment.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Сохранить нагрузку</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% else %}
+<div class="card empty-state">Для вашей учётной записи пока нет доступных профилей спортсменов.</div>
+{% endif %}
+{% endblock %}

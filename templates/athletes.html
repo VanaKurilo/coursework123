@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Профили спортсменов | SportMed{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Профили спортсменов</h1>
+        <p>Изолированный реестр медицинских карт (анти-IDOR). Доступ ограничен ролью <strong>{{ current_user.role_label }}</strong>.</p>
+    </div>
+    <span class="badge badge-teal">Доступно профилей: {{ profiles|length }}</span>
+</div>
+
+<div class="security-box mb-3">
+    <strong>Защита персональных и медицинских данных:</strong> номера медицинских карт и сведения об аллергиях хранятся в PostgreSQL в виде шифротекстов <code>Fernet AES-128-CBC</code>. В общем списке отображается только маскированный номер медкарты.
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <h2>Закреплённые и доступные спортсмены</h2>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>Код</th>
+                    <th>Спортсмен</th>
+                    <th>Программа</th>
+                    <th>Разряд</th>
+                    <th>Медкарта</th>
+                    <th>Допуск</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in profiles %}
+                <tr>
+                    <td><code class="fw-bold">{{ p.anonymized_code }}</code></td>
+                    <td>
+                        <div class="fw-semibold">{{ p.user.full_name if p.user else '—' }}</div>
+                        <div class="text-xs text-muted">Врач: {{ p.coach.full_name if p.coach else '—' }}</div>
+                    </td>
+                    <td>
+                        <div>{{ p.program.name if p.program else '—' }}</div>
+                        <div class="text-xs text-muted">{{ p.program.sport_discipline if p.program else '' }}</div>
+                    </td>
+                    <td>{{ p.sport_rank }}</td>
+                    <td><span class="mono text-small">{{ p.masked_medical_card }}</span></td>
+                    <td>
+                        {% if p.clearance_status == 'cleared' %}
+                        <span class="badge badge-green">{{ p.clearance_label }}</span>
+                        {% elif p.clearance_status == 'restricted' %}
+                        <span class="badge badge-amber">{{ p.clearance_label }}</span>
+                        {% else %}
+                        <span class="badge badge-red">{{ p.clearance_label }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="flex flex-wrap gap-1">
+                            <a href="{{ url_for('athlete_detail', athlete_id=p.id) }}" class="btn btn-primary btn-sm">Карточка</a>
+                            <a href="{{ url_for('loads', athlete_id=p.id) }}" class="btn btn-outline btn-sm">Графики</a>
+                            <a href="{{ url_for('chat', athlete_id=p.id) }}" class="btn btn-outline btn-sm">Чат</a>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="empty-state">Для вашей учётной записи пока нет доступных профилей спортсменов.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if can_create %}
+<div class="card">
+    <div class="card-header">
+        <h2>Создать медицинский профиль спортсмена</h2>
+        <span class="badge badge-sky">Шифрование Fernet</span>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('athletes') }}" novalidate>
+            {{ form.hidden_tag() }}
+            <div class="form-row-3">
+                <div class="form-group">
+                    {{ form.user_id.label(class="form-label") }}
+                    {{ form.user_id(class="form-select" + (" is-invalid" if form.user_id.errors else "")) }}
+                    {% for error in form.user_id.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.coach_id.label(class="form-label") }}
+                    {{ form.coach_id(class="form-select" + (" is-invalid" if form.coach_id.errors else "")) }}
+                    {% for error in form.coach_id.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.program_id.label(class="form-label") }}
+                    {{ form.program_id(class="form-select" + (" is-invalid" if form.program_id.errors else "")) }}
+                    {% for error in form.program_id.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="form-row-3">
+                <div class="form-group">
+                    {{ form.sport_rank.label(class="form-label") }}
+                    {{ form.sport_rank(class="form-select") }}
+                    {% for error in form.sport_rank.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.birth_year.label(class="form-label") }}
+                    {{ form.birth_year(class="form-control" + (" is-invalid" if form.birth_year.errors else ""), placeholder="2002") }}
+                    {% for error in form.birth_year.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.clearance_status.label(class="form-label") }}
+                    {{ form.clearance_status(class="form-select") }}
+                    {% for error in form.clearance_status.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="form-row-3">
+                <div class="form-group">
+                    {{ form.medical_card.label(class="form-label") }}
+                    {{ form.medical_card(class="form-control" + (" is-invalid" if form.medical_card.errors else ""), placeholder="МК-2026-0099") }}
+                    {% for error in form.medical_card.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.resting_hr_norm.label(class="form-label") }}
+                    {{ form.resting_hr_norm(class="form-control" + (" is-invalid" if form.resting_hr_norm.errors else "")) }}
+                    {% for error in form.resting_hr_norm.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.max_hr_limit.label(class="form-label") }}
+                    {{ form.max_hr_limit(class="form-control" + (" is-invalid" if form.max_hr_limit.errors else "")) }}
+                    {% for error in form.max_hr_limit.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="form-group">
+                {{ form.allergies.label(class="form-label") }}
+                {{ form.allergies(class="form-control" + (" is-invalid" if form.allergies.errors else ""), placeholder="Аллергические реакции и противопоказания (при наличии)") }}
+                {% for error in form.allergies.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+            </div>
+
+            <button type="submit" class="btn btn-primary">Сохранить карту спортсмена</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

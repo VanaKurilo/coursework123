@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Защищённый чат | SportMed{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Защищённый чат врач &harr; спортсмен</h1>
+        <p>Изолированные диалоги с шифрованием сообщений и защитой от Stored XSS и флуда</p>
+    </div>
+    <span class="badge badge-teal">Fernet + bleach XSS + Rate Limit 3 сек</span>
+</div>
+
+<div class="chat-layout">
+    <aside class="card">
+        <div class="card-header">
+            <h2>Диалоги ({{ profiles|length }})</h2>
+        </div>
+        <div class="card-body">
+            {% if profiles %}
+            <div class="chat-dialog-list">
+                {% for p in profiles %}
+                <a href="{{ url_for('chat', athlete_id=p.id) }}" class="chat-dialog-item {% if selected_profile and selected_profile.id == p.id %}active{% endif %}">
+                    <div class="flex justify-between items-center gap-1">
+                        <code class="fw-bold">{{ p.anonymized_code }}</code>
+                        <span class="badge badge-slate">{{ p.sport_rank }}</span>
+                    </div>
+                    <div class="fw-semibold text-small mt-1">{{ p.user.full_name if p.user else '—' }}</div>
+                    <div class="text-xs text-muted">Врач: {{ p.coach.full_name if p.coach else '—' }}</div>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state text-small">Нет доступных диалогов.</div>
+            {% endif %}
+        </div>
+    </aside>
+
+    <section class="card">
+        {% if selected_profile %}
+        <div class="card-header">
+            <div>
+                <h2 class="mb-0">
+                    {{ selected_profile.user.full_name if selected_profile.user else selected_profile.anonymized_code }}
+                    <code class="text-xs">{{ selected_profile.anonymized_code }}</code>
+                </h2>
+                <div class="text-xs text-muted">
+                    Спортивный врач: {{ selected_profile.coach.full_name if selected_profile.coach else '—' }} &bull;
+                    Сообщений: {{ messages|length }}
+                </div>
+            </div>
+            <span class="badge badge-green">Канал защищён</span>
+        </div>
+
+        <div class="chat-messages" id="chat-messages">
+            {% for msg in messages %}
+            {% set is_mine = (msg.sender_id == current_user.id) %}
+            <article class="chat-bubble {{ 'outgoing' if is_mine else 'incoming' }}">
+                <div class="chat-meta">
+                    <strong>{{ 'Вы' if is_mine else (msg.sender.full_name if msg.sender else 'Собеседник') }}</strong>
+                    <span class="mono">{{ msg.sent_at.strftime('%d.%m.%Y %H:%M') }}</span>
+                </div>
+                <div>{{ msg.content }}</div>
+            </article>
+            {% else %}
+            <div class="empty-state">
+                В этом защищённом диалоге пока нет сообщений. Напишите первым!
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('chat', athlete_id=selected_profile.id) }}" novalidate>
+                {{ form.hidden_tag() }}
+                <div class="form-group mb-2">
+                    {{ form.content.label(class="form-label") }}
+                    {{ form.content(class="form-control" + (" is-invalid" if form.content.errors else ""), rows="3", placeholder="Введите сообщение (HTML-теги будут удалены bleach, текст зашифрован Fernet)...") }}
+                    {% for error in form.content.errors %}
+                    <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <span class="text-xs text-muted">Лимит отправки: не чаще 1 сообщения в 3 секунды &bull; CSRF-защита</span>
+                    <button type="submit" class="btn btn-primary">Отправить сообщение</button>
+                </div>
+            </form>
+        </div>
+        {% else %}
+        <div class="card-body empty-state">
+            Выберите профиль спортсмена слева, чтобы открыть защищённый чат.
+        </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    var box = document.getElementById("chat-messages");
+    if (box) box.scrollTop = box.scrollHeight;
+})();
+</script>
+{% endblock %}

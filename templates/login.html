@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Вход в систему | SportMed{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+    <div class="card">
+        <div class="card-header">
+            <h1>Вход в SportMed</h1>
+            <span class="badge badge-teal">CSRF &bull; HTTP 429</span>
+        </div>
+        <div class="card-body">
+            {% if locked_message %}
+            <div class="danger-box mb-3">
+                <strong>Блокировка безопасности (HTTP 429):</strong> {{ locked_message }}
+            </div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('login') }}" novalidate>
+                {{ form.hidden_tag() }}
+
+                <div class="form-group">
+                    {{ form.login_id.label(class="form-label") }}
+                    {{ form.login_id(class="form-control" + (" is-invalid" if form.login_id.errors else ""), placeholder="athlete1@sportmed.ru или login", autocomplete="username") }}
+                    {% for error in form.login_id.errors %}
+                    <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="form-group">
+                    {{ form.password.label(class="form-label") }}
+                    {{ form.password(class="form-control" + (" is-invalid" if form.password.errors else ""), placeholder="Введите пароль", autocomplete="current-password") }}
+                    {% for error in form.password.errors %}
+                    <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <button type="submit" class="btn btn-primary w-full btn-lg">Войти в систему</button>
+            </form>
+
+            <div class="warning-box mt-3 text-small">
+                <strong>Защита от перебора паролей:</strong> после 5 неудачных попыток входа учётная запись
+                автоматически блокируется на 5 минут (ответ <code>HTTP 429</code>).
+            </div>
+
+            <div class="info-box mt-2 text-small">
+                <strong>Демонстрационные роли (2026):</strong>
+                <ul class="mt-1 mb-0" style="padding-left: 1.15rem;">
+                    <li><code>owner_sm</code> / <code>owner@sportmed.ru</code> — главный врач (сессия 15 мин)</li>
+                    <li><code>admin_sm</code> / <code>admin@sportmed.ru</code> — администратор ИБ (сессия 5 мин)</li>
+                    <li><code>coach_volkov</code> / <code>coach1@sportmed.ru</code> — спортивный врач / тренер #1</li>
+                    <li><code>athlete_sokolov</code> / <code>athlete1@sportmed.ru</code> — спортсмен #1</li>
+                    <li><code>coach_orlov</code>, <code>athlete_orlova</code> — вторая пара для проверки анти-IDOR</li>
+                </ul>
+                <p class="mt-1 mb-0 text-xs">Пароли указаны в локальном файле <code>credentials.txt</code>.</p>
+            </div>
+
+            <p class="text-center text-small text-muted mt-3 mb-0">
+                Нет учётной записи? <a href="{{ url_for('register') }}">Зарегистрироваться как спортсмен</a>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

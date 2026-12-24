@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}403 — Доступ запрещён | SportMed{% endblock %}
+
+{% block content %}
+<div class="card error-box">
+    <div class="error-code danger">403</div>
+    <h1>Доступ запрещён</h1>
+    <p class="text-muted mt-1">
+        У вашей учётной записи недостаточно прав для просмотра этого ресурса или сработал механизм
+        <strong>изоляции профилей (защита от IDOR)</strong>.
+    </p>
+    <div class="danger-box mt-2 text-small">
+        Попытка несанкционированного обращения зафиксирована в неизменяемом журнале безопасности
+        <code>AuditLog (SHA-256)</code> с указанием учётной записи, IP-адреса и времени запроса.
+    </div>
+    <div class="flex flex-wrap justify-center gap-2 mt-3">
+        <a href="{{ url_for('index') }}" class="btn btn-primary">На главную</a>
+        {% if current_user.is_authenticated %}
+        <a href="{{ url_for('athletes') }}" class="btn btn-outline">Мои спортсмены</a>
+        {% else %}
+        <a href="{{ url_for('login') }}" class="btn btn-outline">Войти</a>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

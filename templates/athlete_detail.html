@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}{{ profile.anonymized_code }} — Карточка спортсмена | SportMed{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+            <h1 class="mb-0">{{ profile.user.full_name if profile.user else profile.anonymized_code }}</h1>
+            <code>{{ profile.anonymized_code }}</code>
+            {% if profile.clearance_status == 'cleared' %}
+            <span class="badge badge-green">{{ profile.clearance_label }}</span>
+            {% elif profile.clearance_status == 'restricted' %}
+            <span class="badge badge-amber">{{ profile.clearance_label }}</span>
+            {% else %}
+            <span class="badge badge-red">{{ profile.clearance_label }}</span>
+            {% endif %}
+        </div>
+        <p>{{ profile.program.name if profile.program else '—' }} &bull; {{ profile.sport_rank }} &bull; Врач: {{ profile.coach.full_name if profile.coach else '—' }}</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <a href="{{ url_for('loads', athlete_id=profile.id) }}" class="btn btn-accent">Графики нагрузок</a>
+        <a href="{{ url_for('chat', athlete_id=profile.id) }}" class="btn btn-primary">Открыть чат ({{ messages_count }})</a>
+        <a href="{{ url_for('telemetry', athlete_id=profile.id) }}" class="btn btn-outline">Вся телеметрия</a>
+    </div>
+</div>
+
+<div class="grid-aside mb-3">
+    <div class="card">
+        <div class="card-header">
+            <h2>Конфиденциальная медицинская карта</h2>
+            <span class="badge badge-teal">Fernet AES-128-CBC</span>
+        </div>
+        <div class="card-body">
+            <dl class="meta-list">
+                <div class="meta-item">
+                    <dt>Номер медкарты (расшифрован)</dt>
+                    <dd><code>{{ profile.medical_card }}</code></dd>
+                </div>
+                <div class="meta-item">
+                    <dt>Маскированный номер</dt>
+                    <dd class="mono">{{ profile.masked_medical_card }}</dd>
+                </div>
+                <div class="meta-item">
+                    <dt>Год рождения</dt>
+                    <dd>{{ profile.birth_year }}</dd>
+                </div>
+                <div class="meta-item">
+                    <dt>Спортивная дисциплина</dt>
+                    <dd>{{ profile.program.sport_discipline if profile.program else '—' }}</dd>
+                </div>
+                <div class="meta-item">
+                    <dt>Норма ЧСС покоя</dt>
+                    <dd>{{ profile.resting_hr_norm }} уд/мин</dd>
+                </div>
+                <div class="meta-item">
+                    <dt>Предельный порог ЧСС</dt>
+                    <dd>{{ profile.max_hr_limit }} уд/мин</dd>
+                </div>
+            </dl>
+            <hr class="divider">
+            <div class="security-box">
+                <strong>Аллергии и противопоказания (расшифровано Fernet AES-128-CBC):</strong>
+                <div class="mt-1">{{ profile.allergies }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2>Сводка и быстрые ссылки</h2>
+        </div>
+        <div class="card-body flex-col gap-2">
+            <div class="feature-item">
+                <strong>Контакт спортсмена</strong>
+                <span class="text-small text-muted mono">{{ profile.user.masked_phone if profile.user else '—' }}</span>
+            </div>
+            <div class="feature-item">
+                <strong>Последняя телеметрия</strong>
+                {% if telemetry %}
+                {% set last = telemetry[0] %}
+                <span class="text-small text-muted">
+                    {{ last.measured_at.strftime('%d.%m.%Y %H:%M') }} &bull;
+                    ЧСС {{ last.heart_rate_bpm }}, SpO₂ {{ '%.1f'|format(last.spo2_percent) }}%,
+                    Восст. {{ last.recovery_index }}
+                </span>
+                {% else %}
+                <span class="text-small text-muted">Замеры ещё не вносились</span>
+                {% endif %}
+            </div>
+            <div class="feature-item">
+                <strong>JSON API (изоляция анти-IDOR)</strong>
+                <a class="text-small" href="{{ url_for('api_athlete_telemetry', athlete_id=profile.id) }}">/api/athletes/{{ profile.id }}/telemetry</a>
+            </div>
+            <a href="{{ url_for('athletes') }}" class="btn btn-outline w-full mt-1">Назад к списку спортсменов</a>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <h2>Последние записи телеметрии ({{ telemetry|length }})</h2>
+        <span class="badge badge-sky">HMAC-SHA256</span>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>ЧСС</th>
+                    <th>SpO₂</th>
+                    <th>VO₂max</th>
+                    <th>Восст.</th>
+                    <th>АД / Лактат / HRV</th>
+                    <th>Перегрузка</th>
+                    <th>Заметка (Fernet)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in telemetry %}
+                {% set md = r.metrics_detail %}
+                <tr class="{{ 'row-overload' if r.overload_flag else '' }}">
+                    <td class="mono text-xs">{{ r.measured_at.strftime('%d.%m.%Y %H:%M') }}</td>
+                    <td class="fw-bold">{{ r.heart_rate_bpm }}</td>
+                    <td>{{ '%.1f'|format(r.spo2_percent) }}%</td>
+                    <td>{{ '%.1f'|format(r.vo2_max) }}</td>
+                    <td>{{ r.recovery_index }}</td>
+                    <td class="text-xs mono">
+                        {% if md %}{{ md.get('bp_sys', '—') }}/{{ md.get('bp_dia', '—') }} &bull; {{ md.get('lactate', '—') }} &bull; {{ md.get('hrv_ms', '—') }} мс{% else %}—{% endif %}
+                    </td>
+                    <td>
+                        {% if r.overload_flag %}
+                        <span class="badge badge-red">Перегрузка</span>
+                        {% else %}
+                        <span class="badge badge-green">Норма</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-small">{{ r.medical_note or '—' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="empty-state">Записи телеметрии отсутствуют.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2>Последние планы нагрузок ({{ loads|length }})</h2>
+        <a href="{{ url_for('loads', athlete_id=profile.id) }}" class="btn btn-outline btn-sm">Открыть графики</a>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Тип нагрузки</th>
+                    <th>Длительность</th>
+                    <th>Зона ЧСС</th>
+                    <th>RPE</th>
+                    <th>load_units</th>
+                    <th>Статус</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for l in loads %}
+                <tr>
+                    <td class="mono text-xs">{{ l.session_date.strftime('%d.%m.%Y %H:%M') }}</td>
+                    <td class="fw-semibold">{{ l.load_type }}</td>
+                    <td>{{ l.duration_min }} мин</td>
+                    <td><span class="badge badge-slate">{{ l.target_hr_zone }}</span></td>
+                    <td>{{ l.rpe_score }}/10</td>
+                    <td class="fw-bold">{{ l.load_units }}</td>
+                    <td>
+                        {% if l.status == 'completed' %}
+                        <span class="badge badge-green">{{ l.status_label }}</span>
+                        {% elif l.status == 'adjusted' %}
+                        <span class="badge badge-amber">{{ l.status_label }}</span>
+                        {% elif l.status == 'cancelled' %}
+                        <span class="badge badge-red">{{ l.status_label }}</span>
+                        {% else %}
+                        <span class="badge badge-sky">{{ l.status_label }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="empty-state">Планы нагрузок отсутствуют.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

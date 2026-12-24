@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Личный кабинет | SportMed{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Личный кабинет: {{ current_user.full_name }}</h1>
+        <p>
+            Логин: <code>{{ current_user.username }}</code> &bull;
+            Email: <code>{{ current_user.email }}</code> &bull;
+            Роль: <span class="badge badge-role-{{ current_user.role }}">{{ current_user.role_label }}</span>
+        </p>
+    </div>
+    {% if athlete_profile %}
+    <a href="{{ url_for('athlete_detail', athlete_id=athlete_profile.id) }}" class="btn btn-primary btn-sm">
+        Моя медкарта ({{ athlete_profile.anonymized_code }})
+    </a>
+    {% endif %}
+</div>
+
+<div class="grid-2 mb-3">
+    <div class="card">
+        <div class="card-header">
+            <h2>Редактирование профиля</h2>
+            <span class="badge badge-teal">Телефон Fernet</span>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('profile') }}" novalidate>
+                {{ profile_form.hidden_tag() }}
+                <div class="form-group">
+                    {{ profile_form.full_name.label(class="form-label") }}
+                    {{ profile_form.full_name(class="form-control" + (" is-invalid" if profile_form.full_name.errors else "")) }}
+                    {% for error in profile_form.full_name.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ profile_form.phone.label(class="form-label") }}
+                    {{ profile_form.phone(class="form-control" + (" is-invalid" if profile_form.phone.errors else ""), placeholder="+79101234567") }}
+                    <span class="form-hint">В БД хранится в зашифрованном виде. Маска: <code>{{ current_user.masked_phone }}</code></span>
+                    {% for error in profile_form.phone.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <button type="submit" class="btn btn-primary">Сохранить профиль</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2>Смена пароля</h2>
+            <span class="badge badge-sky">PBKDF2-SHA256</span>
+        </div>
+        <div class="card-body">
+            <form method="POST" action="{{ url_for('profile_change_password') }}" novalidate>
+                {{ pwd_form.hidden_tag() }}
+                <div class="form-group">
+                    {{ pwd_form.old_password.label(class="form-label") }}
+                    {{ pwd_form.old_password(class="form-control", autocomplete="current-password") }}
+                </div>
+                <div class="form-group">
+                    {{ pwd_form.new_password.label(class="form-label") }}
+                    {{ pwd_form.new_password(class="form-control", autocomplete="new-password") }}
+                    <span class="form-hint">Минимум 8 символов, заглавная, строчная буква и цифра</span>
+                </div>
+                <div class="form-group">
+                    {{ pwd_form.confirm_password.label(class="form-label") }}
+                    {{ pwd_form.confirm_password(class="form-control", autocomplete="new-password") }}
+                </div>
+                <button type="submit" class="btn btn-accent">Сменить пароль</button>
+            </form>
+            <p class="text-xs text-muted mt-2 mb-0">
+                При смене пароля все остальные активные сессии пользователя будут автоматически отозваны.
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2>Мои активные сессии ({{ active_sessions|length }})</h2>
+        <span class="badge badge-green">Контроль TTL</span>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Токен (маска)</th>
+                    <th>IP-адрес</th>
+                    <th>Создана</th>
+                    <th>Истекает</th>
+                    <th>Осталось</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in active_sessions %}
+                <tr>
+                    <td>#{{ s.id }}</td>
+                    <td><code>{{ s.masked_token }}</code></td>
+                    <td class="mono text-xs">{{ s.ip_address or '—' }}</td>
+                    <td class="mono text-xs">{{ s.created_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                    <td class="mono text-xs">{{ s.expires_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                    <td>
+                        {% if s.is_expired() %}
+                        <span class="badge badge-red">{{ s.remaining_str }}</span>
+                        {% else %}
+                        <span class="badge badge-green">{{ s.remaining_str }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="empty-state">Активных сессий нет.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

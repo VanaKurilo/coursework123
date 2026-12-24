@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Журнал телеметрии | SportMed{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Журнал телеметрии</h1>
+        <p>Биометрические показатели с шифрованием <code>Fernet</code> и контролем целостности <code>HMAC-SHA256</code></p>
+    </div>
+    <span class="badge badge-sky">Записей: {{ records|length }}</span>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('telemetry') }}" class="flex flex-wrap items-center gap-2">
+            <label for="filter-athlete" class="form-label mb-0">Фильтр по спортсмену:</label>
+            <select id="filter-athlete" name="athlete_id" class="form-select" style="max-width: 340px;">
+                <option value="">Все доступные спортсмены</option>
+                {% for p in profiles %}
+                <option value="{{ p.id }}" {% if selected_athlete_id == p.id %}selected{% endif %}>
+                    {{ p.anonymized_code }} — {{ p.user.full_name if p.user else p.public_label }}
+                </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm">Применить</button>
+            <a href="{{ url_for('telemetry') }}" class="btn btn-outline btn-sm">Сбросить</a>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <h2>Показатели телеметрии и статус HMAC-SHA256</h2>
+        <span class="badge badge-teal">Контроль подделки БД</span>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>ID / Дата</th>
+                    <th>Спортсмен</th>
+                    <th>ЧСС</th>
+                    <th>SpO₂</th>
+                    <th>VO₂max</th>
+                    <th>Восст.</th>
+                    <th>АД</th>
+                    <th>Лактат</th>
+                    <th>Перегрузка</th>
+                    <th>Целостность</th>
+                    <th>Проверка</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rec in records %}
+                {% set md = rec.metrics_detail %}
+                {% set ok = hmac_results.get(rec.id, False) %}
+                <tr class="{{ 'row-overload' if rec.overload_flag else '' }}">
+                    <td>
+                        <div class="fw-bold">#{{ rec.id }}</div>
+                        <div class="text-xs mono text-muted">{{ rec.measured_at.strftime('%d.%m.%Y %H:%M') }}</div>
+                    </td>
+                    <td>
+                        <a href="{{ url_for('athlete_detail', athlete_id=rec.athlete_id) }}" class="fw-semibold">
+                            <code>{{ rec.athlete.anonymized_code }}</code>
+                        </a>
+                        {% if rec.medical_note %}
+                        <div class="text-xs text-muted">{{ rec.medical_note }}</div>
+                        {% endif %}
+                    </td>
+                    <td class="fw-bold">{{ rec.heart_rate_bpm }}</td>
+                    <td>{{ '%.1f'|format(rec.spo2_percent) }}%</td>
+                    <td>{{ '%.1f'|format(rec.vo2_max) }}</td>
+                    <td>{{ rec.recovery_index }}</td>
+                    <td class="mono text-xs">
+                        {% if md %}{{ md.get('bp_sys', '—') }}/{{ md.get('bp_dia', '—') }}{% else %}—{% endif %}
+                    </td>
+                    <td class="mono text-xs">
+                        {% if md %}{{ md.get('lactate', '—') }}{% else %}—{% endif %}
+                    </td>
+                    <td>
+                        {% if rec.overload_flag %}
+                        <span class="badge badge-red">Перегрузка</span>
+                        {% else %}
+                        <span class="badge badge-green">Норма</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if ok %}
+                        <span class="badge badge-green" title="Подпись HMAC-SHA256 подтверждена">HMAC OK</span>
+                        {% else %}
+                        <span class="badge badge-red" title="Обнаружено несоответствие подписи HMAC-SHA256!">ПОДДЕЛКА</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <form method="POST" action="{{ url_for('verify_telemetry', rec_id=rec.id) }}" class="inline-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-outline btn-sm">Проверить</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="11" class="empty-state">Записи телеметрии не найдены.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if profiles %}
+<div class="card">
+    <div class="card-header">
+        <h2>Добавить запись телеметрии</h2>
+        <span class="badge badge-teal">Fernet + HMAC-SHA256</span>
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('telemetry') }}" novalidate>
+            {{ form.hidden_tag() }}
+            <div class="form-row-2">
+                <div class="form-group">
+                    {{ form.athlete_id.label(class="form-label") }}
+                    {{ form.athlete_id(class="form-select" + (" is-invalid" if form.athlete_id.errors else "")) }}
+                    {% for error in form.athlete_id.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.measured_at.label(class="form-label") }}
+                    {{ form.measured_at(class="form-control" + (" is-invalid" if form.measured_at.errors else "")) }}
+                    {% for error in form.measured_at.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="form-row-3">
+                <div class="form-group">
+                    {{ form.heart_rate_bpm.label(class="form-label") }}
+                    {{ form.heart_rate_bpm(class="form-control" + (" is-invalid" if form.heart_rate_bpm.errors else ""), placeholder="142") }}
+                    {% for error in form.heart_rate_bpm.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.spo2_percent.label(class="form-label") }}
+                    {{ form.spo2_percent(class="form-control" + (" is-invalid" if form.spo2_percent.errors else ""), placeholder="98.2", step="0.1") }}
+                    {% for error in form.spo2_percent.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.vo2_max.label(class="form-label") }}
+                    {{ form.vo2_max(class="form-control" + (" is-invalid" if form.vo2_max.errors else ""), placeholder="62.5", step="0.1") }}
+                    {% for error in form.vo2_max.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="form-row-3">
+                <div class="form-group">
+                    {{ form.recovery_index.label(class="form-label") }}
+                    {{ form.recovery_index(class="form-control" + (" is-invalid" if form.recovery_index.errors else ""), placeholder="82") }}
+                    {% for error in form.recovery_index.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.bp_sys.label(class="form-label") }}
+                    {{ form.bp_sys(class="form-control" + (" is-invalid" if form.bp_sys.errors else ""), placeholder="122") }}
+                    {% for error in form.bp_sys.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.bp_dia.label(class="form-label") }}
+                    {{ form.bp_dia(class="form-control" + (" is-invalid" if form.bp_dia.errors else ""), placeholder="78") }}
+                    {% for error in form.bp_dia.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="form-row-2">
+                <div class="form-group">
+                    {{ form.lactate.label(class="form-label") }}
+                    {{ form.lactate(class="form-control" + (" is-invalid" if form.lactate.errors else ""), placeholder="2.4", step="0.1") }}
+                    {% for error in form.lactate.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.hrv_ms.label(class="form-label") }}
+                    {{ form.hrv_ms(class="form-control" + (" is-invalid" if form.hrv_ms.errors else ""), placeholder="68") }}
+                    {% for error in form.hrv_ms.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+                </div>
+            </div>
+
+            <div class="form-group">
+                {{ form.medical_note.label(class="form-label") }}
+                {{ form.medical_note(class="form-control" + (" is-invalid" if form.medical_note.errors else ""), placeholder="Оценка самочувствия, рекомендации врача") }}
+                {% for error in form.medical_note.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+            </div>
+
+            <button type="submit" class="btn btn-primary">Записать и подписать (HMAC-SHA256)</button>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

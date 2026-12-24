@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}500 — Внутренняя ошибка | SportMed{% endblock %}
+
+{% block content %}
+<div class="card error-box">
+    <div class="error-code danger">500</div>
+    <h1>Внутренняя ошибка сервера</h1>
+    <p class="text-muted mt-1">
+        При обработке запроса произошёл сбой. Подробная трассировка стека скрыта от пользователя
+        в целях информационной безопасности.
+    </p>
+    <div class="flex flex-wrap justify-center gap-2 mt-3">
+        <a href="{{ url_for('index') }}" class="btn btn-primary">Вернуться на главную</a>
+    </div>
+</div>
+{% endblock %}

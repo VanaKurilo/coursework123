@@ -1,0 +1,382 @@
+{% extends "base.html" %}
+{% block title %}Панель администратора и ИБ | SportMed{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Панель администратора и ИБ</h1>
+        <p>
+            Аналитика за 2026 год, контроль целостности <code>HMAC-SHA256</code> и цепочки <code>AuditLog SHA-256</code>,
+            управление сессиями и ролями RBAC
+        </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+        <form method="POST" action="{{ url_for('admin_verify_audit_chain') }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary btn-sm">Проверить цепочку SHA-256</button>
+        </form>
+        <form method="POST" action="{{ url_for('admin_verify_all_telemetry') }}" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-accent btn-sm">Проверить все HMAC</button>
+        </form>
+    </div>
+</div>
+
+{% if chain_result %}
+<div class="{{ 'security-box' if chain_result.ok else 'danger-box' }} mb-3">
+    <strong>Проверка цепочки AuditLog SHA-256:</strong> {{ chain_result.message }}
+</div>
+{% endif %}
+
+{% if hmac_summary %}
+<div class="{{ 'security-box' if hmac_summary.tampered_count == 0 else 'danger-box' }} mb-3">
+    <strong>Массовая проверка HMAC-SHA256 телеметрии:</strong>
+    проверено {{ hmac_summary.total }}, валидных: {{ hmac_summary.valid }}, повреждённых: {{ hmac_summary.tampered_count }}.
+    {% if hmac_summary.tampered %}
+    ID с нарушением подписи: <code>{{ hmac_summary.tampered|join(', ') }}</code>
+    {% endif %}
+</div>
+{% endif %}
+
+<section class="kpi-grid mb-3">
+    <div class="kpi-card">
+        <div class="kpi-label">Пользователи</div>
+        <div class="kpi-value">{{ stats.users }}</div>
+        <div class="kpi-sub">Профилей спортсменов: {{ stats.athletes }}</div>
+    </div>
+    <div class="kpi-card accent">
+        <div class="kpi-label">Телеметрия (2026)</div>
+        <div class="kpi-value">{{ stats.telemetry }}</div>
+        <div class="kpi-sub">Программ УМО: {{ stats.programs }}</div>
+    </div>
+    <div class="kpi-card success">
+        <div class="kpi-label">Нагрузки / Чат</div>
+        <div class="kpi-value">{{ stats.loads }}</div>
+        <div class="kpi-sub">Сообщений в чате: {{ stats.messages }}</div>
+    </div>
+    <div class="kpi-card danger">
+        <div class="kpi-label">События ALERT</div>
+        <div class="kpi-value">{{ stats.alerts }}</div>
+        <div class="kpi-sub">Тревоги в AuditLog</div>
+    </div>
+</section>
+
+<div class="grid-aside mb-3">
+    <div class="card">
+        <div class="card-header">
+            <h2>Активность телеметрии по месяцам 2026 года</h2>
+            <span class="badge badge-teal">Inline SVG</span>
+        </div>
+        <div class="card-body">
+            {% set ans = namespace(max_t=10) %}
+            {% for row in monthly_stats %}
+                {% if row.telemetry > ans.max_t %}{% set ans.max_t = row.telemetry %}{% endif %}
+            {% endfor %}
+            {% set t_max = ((ans.max_t + 69) // 50) * 50 %}
+            {% set ax0 = 48 %}
+            {% set ay0 = 32 %}
+            {% set aw = 650 %}
+            {% set ah = 158 %}
+            {% set aslot = aw / 12 %}
+            {% set abar_w = aslot * 0.62 %}
+
+            <div class="chart-wrap">
+                <svg class="svg-chart" viewBox="0 0 720 232" role="img" aria-label="Активность телеметрии по месяцам 2026 года">
+                    <rect x="{{ ax0 }}" y="{{ ay0 }}" width="{{ aw }}" height="{{ ah }}" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+                    {% for i in range(5) %}
+                    {% set gy = ay0 + (ah * i / 4) %}
+                    {% set tick = (t_max - t_max * i / 4)|round|int %}
+                    <line x1="{{ ax0 }}" y1="{{ '%.1f'|format(gy) }}" x2="{{ ax0 + aw }}" y2="{{ '%.1f'|format(gy) }}" stroke="#e2e8f0" stroke-dasharray="4,4"/>
+                    <text x="{{ ax0 - 8 }}" y="{{ '%.1f'|format(gy + 4) }}" text-anchor="end" font-size="11" fill="#475569">{{ tick }}</text>
+                    {% endfor %}
+
+                    <line x1="{{ ax0 }}" y1="{{ ay0 }}" x2="{{ ax0 }}" y2="{{ ay0 + ah }}" stroke="#94a3b8" stroke-width="1.2"/>
+                    <line x1="{{ ax0 }}" y1="{{ ay0 + ah }}" x2="{{ ax0 + aw }}" y2="{{ ay0 + ah }}" stroke="#94a3b8" stroke-width="1.2"/>
+
+                    {% for row in monthly_stats %}
+                        {% set col_h = (row.telemetry / t_max) * ah if t_max > 0 else 0 %}
+                        {% set cx = ax0 + aslot * loop.index0 + (aslot - abar_w) / 2 %}
+                        {% set cy = ay0 + ah - col_h %}
+                        <rect x="{{ '%.1f'|format(cx) }}" y="{{ '%.1f'|format(cy) }}" width="{{ '%.1f'|format(abar_w) }}" height="{{ '%.1f'|format(col_h) }}" rx="3" fill="{{ '#0f766e' if row.telemetry > 0 else '#cbd5e1' }}">
+                            <title>{{ row.month }}: замеров {{ row.telemetry }}, ср. ЧСС {{ row.avg_hr }}, load_units {{ row.load_units }}</title>
+                        </rect>
+                        {% if row.telemetry > 0 %}
+                        <text x="{{ '%.1f'|format(cx + abar_w / 2) }}" y="{{ '%.1f'|format(cy - 5) }}" text-anchor="middle" font-size="10" fill="#0f172a" font-weight="600">{{ row.telemetry }}</text>
+                        {% endif %}
+                        <text x="{{ '%.1f'|format(cx + abar_w / 2) }}" y="{{ ay0 + ah + 17 }}" text-anchor="middle" font-size="10" fill="#475569">{{ row.month[:2] }}</text>
+                    {% endfor %}
+                    <text x="{{ ax0 }}" y="13" font-size="10.5" fill="#475569" font-weight="600">Замеры телеметрии по месяцам (2026)</text>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2>Последние записи телеметрии</h2>
+        </div>
+        <div class="table-wrap">
+            <table class="sm-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Код</th>
+                        <th>ЧСС</th>
+                        <th>Статус</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in telemetry_sample %}
+                    <tr>
+                        <td>#{{ r.id }}</td>
+                        <td><code>{{ r.athlete.anonymized_code if r.athlete else '—' }}</code></td>
+                        <td>{{ r.heart_rate_bpm }}</td>
+                        <td>
+                            {% if r.overload_flag %}
+                            <span class="badge badge-red">Перегрузка</span>
+                            {% else %}
+                            <span class="badge badge-green">Норма</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="empty-state">Записей нет.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <h2>Помесячная статистика (2026)</h2>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>Месяц</th>
+                    <th>Замеров телеметрии</th>
+                    <th>Средняя ЧСС</th>
+                    <th>Среднее восстановление</th>
+                    <th>Сумма load_units</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in monthly_stats %}
+                <tr>
+                    <td class="mono fw-semibold">{{ row.month }}</td>
+                    <td>{{ row.telemetry }}</td>
+                    <td>{{ row.avg_hr if row.telemetry else '—' }}</td>
+                    <td>{{ row.avg_recovery if row.telemetry else '—' }}</td>
+                    <td class="fw-bold">{{ row.load_units }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <h2>Журнал аудита ИБ (AuditLog SHA-256)</h2>
+        <span class="badge badge-slate">Последние {{ audit_logs|length }} событий</span>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>ID / Время</th>
+                    <th>Пользователь</th>
+                    <th>Событие</th>
+                    <th>Уровень</th>
+                    <th>IP</th>
+                    <th>Описание</th>
+                    <th>prev_hash &rarr; curr_hash</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in audit_logs %}
+                <tr>
+                    <td>
+                        <div class="fw-bold">#{{ log.id }}</div>
+                        <div class="text-xs mono text-muted">{{ log.timestamp.strftime('%d.%m.%Y %H:%M:%S') }}</div>
+                    </td>
+                    <td><code>{{ log.username_snapshot }}</code></td>
+                    <td><code class="text-xs">{{ log.action }}</code></td>
+                    <td>
+                        {% if log.status == 'ALERT' %}
+                        <span class="badge badge-red">ALERT</span>
+                        {% elif log.status == 'WARNING' %}
+                        <span class="badge badge-amber">WARNING</span>
+                        {% else %}
+                        <span class="badge badge-green">INFO</span>
+                        {% endif %}
+                    </td>
+                    <td class="mono text-xs">{{ log.ip_address or '—' }}</td>
+                    <td class="text-small">{{ log.details }}</td>
+                    <td>
+                        <div class="hash-cell" title="prev_hash: {{ log.prev_hash }}">p: {{ log.prev_hash[:12] }}...</div>
+                        <div class="hash-cell" title="curr_hash: {{ log.curr_hash }}">c: {{ log.curr_hash[:12] }}...</div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="empty-state">Журнал аудита пуст.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header">
+        <h2>Сессии пользователей ({{ sessions|length }})</h2>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Пользователь</th>
+                    <th>Токен</th>
+                    <th>IP</th>
+                    <th>Истекает</th>
+                    <th>Статус</th>
+                    <th>Управление</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for s in sessions %}
+                <tr>
+                    <td>#{{ s.id }}</td>
+                    <td>
+                        <span class="fw-semibold">{{ s.user.username if s.user else '—' }}</span>
+                        {% if s.user %}
+                        <span class="badge badge-role-{{ s.user.role }}">{{ s.user.role }}</span>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ s.masked_token }}</code></td>
+                    <td class="mono text-xs">{{ s.ip_address or '—' }}</td>
+                    <td class="mono text-xs">{{ s.expires_at.strftime('%d.%m.%Y %H:%M:%S') }}</td>
+                    <td>
+                        {% if s.is_active and not s.is_expired() %}
+                        <span class="badge badge-green">{{ s.remaining_str }}</span>
+                        {% elif s.is_active %}
+                        <span class="badge badge-amber">Истекла</span>
+                        {% else %}
+                        <span class="badge badge-slate">Отозвана</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if s.is_active and s.user and current_user.can_logout_user(s.user) %}
+                        <form method="POST" action="{{ url_for('admin_revoke_session', session_id=s.id) }}" class="inline-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Отозвать</button>
+                        </form>
+                        {% else %}
+                        <span class="text-xs text-muted">—</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="empty-state">Сессий пока нет.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2>Пользователи и управление RBAC ({{ users|length }})</h2>
+    </div>
+    <div class="table-wrap">
+        <table class="sm-table">
+            <thead>
+                <tr>
+                    <th>ID / Логин</th>
+                    <th>ФИО / Email</th>
+                    <th>Роль</th>
+                    <th>Блокировка</th>
+                    <th>Смена пароля</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in users %}
+                <tr>
+                    <td>
+                        <div class="fw-bold">#{{ u.id }} {{ u.username }}</div>
+                        <div class="text-xs mono text-muted">{{ u.masked_phone }}</div>
+                    </td>
+                    <td>
+                        <div>{{ u.full_name }}</div>
+                        <div class="text-xs text-muted">{{ u.email }}</div>
+                    </td>
+                    <td>
+                        {% if current_user.role == 'owner' %}
+                        <form method="POST" action="{{ url_for('admin_change_role', user_id=u.id) }}" class="inline-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <select name="role" class="form-select" style="width: auto; padding: 0.25rem 0.5rem; font-size: 0.82rem;">
+                                {% for r in ('client', 'worker', 'admin', 'owner') %}
+                                <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-outline btn-sm">OK</button>
+                        </form>
+                        {% else %}
+                        <span class="badge badge-role-{{ u.role }}">{{ u.role_label }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if u.is_locked %}
+                        <span class="badge badge-red">Заблокирован</span>
+                        {% elif u.failed_login_attempts %}
+                        <span class="badge badge-amber">Ошибок: {{ u.failed_login_attempts }}/5</span>
+                        {% else %}
+                        <span class="badge badge-green">Активен</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if current_user.can_manage_user(u) %}
+                        <form method="POST" action="{{ url_for('admin_change_password', user_id=u.id) }}" class="inline-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="password" name="new_password" class="form-control" style="width: 145px; padding: 0.28rem 0.5rem; font-size: 0.82rem;" placeholder="Новый пароль" minlength="8" required>
+                            <button type="submit" class="btn btn-outline btn-sm">Задать</button>
+                        </form>
+                        {% else %}
+                        <span class="text-xs text-muted">Нет прав</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="flex flex-wrap gap-1">
+                            {% if u.is_locked and current_user.can_manage_user(u) %}
+                            <form method="POST" action="{{ url_for('admin_unlock_user', user_id=u.id) }}" class="inline-form">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-primary btn-sm">Разблок.</button>
+                            </form>
+                            {% endif %}
+                            {% if current_user.can_logout_user(u) %}
+                            <form method="POST" action="{{ url_for('admin_logout_user', user_id=u.id) }}" class="inline-form">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-outline btn-sm">Разлогин</button>
+                            </form>
+                            {% endif %}
+                            {% if current_user.can_delete_user(u) %}
+                            <form method="POST" action="{{ url_for('admin_delete_user', user_id=u.id) }}" class="inline-form">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Удалить</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="empty-state">Пользователи не найдены.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

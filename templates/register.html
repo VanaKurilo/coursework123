@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Регистрация спортсмена | SportMed{% endblock %}
+
+{% block content %}
+<div class="auth-wrap-wide">
+    <div class="card">
+        <div class="card-header">
+            <h1>Регистрация спортсмена</h1>
+            <span class="badge badge-sky">Строгая валидация</span>
+        </div>
+        <div class="card-body">
+            <p class="text-small text-muted mb-3">
+                Новой учётной записи присваивается роль <strong>Спортсмен (client)</strong>.
+                Пароль хешируется алгоритмом <code>PBKDF2-HMAC-SHA256</code> (600 000 итераций),
+                телефон шифруется <code>Fernet AES-128-CBC</code>.
+            </p>
+
+            <form method="POST" action="{{ url_for('register') }}" novalidate>
+                {{ form.hidden_tag() }}
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        {{ form.username.label(class="form-label") }}
+                        {{ form.username(class="form-control" + (" is-invalid" if form.username.errors else ""), placeholder="ivan_petrov", autocomplete="username") }}
+                        <span class="form-hint">4–32 символа, латиница, начало с буквы</span>
+                        {% for error in form.username.errors %}
+                        <span class="field-error">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="form-group">
+                        {{ form.phone.label(class="form-label") }}
+                        {{ form.phone(class="form-control" + (" is-invalid" if form.phone.errors else ""), placeholder="+79101234567") }}
+                        <span class="form-hint">Формат +7XXXXXXXXXX или 8XXXXXXXXXX</span>
+                        {% for error in form.phone.errors %}
+                        <span class="field-error">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    {{ form.full_name.label(class="form-label") }}
+                    {{ form.full_name(class="form-control" + (" is-invalid" if form.full_name.errors else ""), placeholder="Петров Иван Сергеевич") }}
+                    <span class="form-hint">Только кириллица, минимум фамилия и имя</span>
+                    {% for error in form.full_name.errors %}
+                    <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="form-group">
+                    {{ form.email.label(class="form-label") }}
+                    {{ form.email(class="form-control" + (" is-invalid" if form.email.errors else ""), placeholder="athlete@sportmed.ru", autocomplete="email") }}
+                    {% for error in form.email.errors %}
+                    <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        {{ form.password.label(class="form-label") }}
+                        {{ form.password(class="form-control" + (" is-invalid" if form.password.errors else ""), placeholder="Минимум 8 символов", autocomplete="new-password") }}
+                        <span class="form-hint">Заглавная, строчная буква и цифра</span>
+                        {% for error in form.password.errors %}
+                        <span class="field-error">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="form-group">
+                        {{ form.confirm_password.label(class="form-label") }}
+                        {{ form.confirm_password(class="form-control" + (" is-invalid" if form.confirm_password.errors else ""), placeholder="Повторите пароль", autocomplete="new-password") }}
+                        {% for error in form.confirm_password.errors %}
+                        <span class="field-error">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-full btn-lg mt-1">Зарегистрироваться</button>
+            </form>
+
+            <p class="text-center text-small text-muted mt-3 mb-0">
+                Уже есть учётная запись? <a href="{{ url_for('login') }}">Войти в систему</a>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
